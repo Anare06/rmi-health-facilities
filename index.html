@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RMI Health Facilities Listing</title>
+
+<!-- PWA manifest & theme -->
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#003f6e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RMI Health">
+
+<style>
+  :root {
+    --blue: #005a9c;
+    --light-blue: #e8f1f8;
+    --header-bg: #003f6e;
+    --accent: #c8171e;
+    --border: #cbd5e1;
+    --text: #1e293b;
+    --muted: #64748b;
+    --row-even: #f8fafc;
+    --tag-hospital: #1d4ed8;
+    --tag-hc: #15803d;
+    --tag-177: #b45309;
+    --tag-private: #7c3aed;
+    --tag-other: #0e7490;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; color: var(--text); background: #f1f5f9; }
+
+  header {
+    background: var(--header-bg);
+    color: white;
+    padding: 20px 24px 16px;
+    display: flex; align-items: flex-start; gap: 16px;
+  }
+  .flag { font-size: 2.4rem; line-height: 1; }
+  .header-text h1 { font-size: 1.3rem; font-weight: 700; }
+  .header-text p { font-size: 0.82rem; opacity: 0.8; margin-top: 3px; }
+
+  /* Offline banner */
+  #offline-banner {
+    display: none;
+    background: #7c3aed; color: white;
+    text-align: center; padding: 6px 12px; font-size: 0.82rem;
+  }
+
+  .controls {
+    background: white;
+    padding: 14px 24px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+  .controls input {
+    padding: 7px 12px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 0.88rem; width: 220px; outline: none;
+  }
+  .controls input:focus { border-color: var(--blue); }
+  .controls select {
+    padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 0.88rem; background: white; cursor: pointer;
+  }
+  .count { font-size: 0.82rem; color: var(--muted); margin-left: auto; }
+
+  .table-wrap { overflow-x: auto; padding: 20px 24px 40px; }
+  table { width: 100%; border-collapse: collapse; background: white;
+          border-radius: 8px; overflow: hidden;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.1); font-size: 0.85rem; }
+  thead { background: var(--blue); color: white; }
+  thead th {
+    padding: 11px 14px; text-align: left; font-weight: 600;
+    white-space: nowrap; cursor: pointer; user-select: none;
+  }
+  thead th:hover { background: #004a8a; }
+  thead th.sorted-asc::after  { content: " ▲"; font-size: 0.7em; }
+  thead th.sorted-desc::after { content: " ▼"; font-size: 0.7em; }
+
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:nth-child(even) { background: var(--row-even); }
+  tbody tr:hover { background: var(--light-blue); }
+  td { padding: 9px 14px; vertical-align: top; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 0.75rem; font-weight: 600; color: white; white-space: nowrap;
+  }
+  .badge-hospital { background: var(--tag-hospital); }
+  .badge-hc       { background: var(--tag-hc); }
+  .badge-177      { background: var(--tag-177); }
+  .badge-private  { background: var(--tag-private); }
+  .badge-other    { background: var(--tag-other); }
+  .badge-military { background: #374151; }
+
+  .services-list { font-size: 0.82rem; color: var(--text); line-height: 1.5; }
+
+  .note {
+    background: #fff7ed; border-left: 4px solid #f59e0b;
+    padding: 10px 16px; margin: 0 24px 16px; border-radius: 0 6px 6px 0;
+    font-size: 0.82rem; color: #78350f;
+  }
+
+  .no-results { text-align: center; padding: 40px; color: var(--muted); }
+
+  tfoot td { padding: 10px 14px; font-size: 0.78rem; color: var(--muted);
+             background: #f8fafc; border-top: 2px solid var(--border); }
+
+  /* Mobile tweaks */
+  @media (max-width: 600px) {
+    header { padding: 14px 16px 12px; }
+    .header-text h1 { font-size: 1.05rem; }
+    .controls { padding: 10px 16px; }
+    .controls input { width: 100%; }
+    .table-wrap { padding: 12px 8px 40px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="offline-banner">📵 You are offline — showing cached data</div>
+
+<header>
+  <div class="flag">🇲🇭</div>
+  <div class="header-text">
+    <h1>Republic of the Marshall Islands — Health Facilities Listing</h1>
+    <p>Ministry of Health and Human Services (MOHHS) · WHO GIS Consultancy · December 2026</p>
+  </div>
+</header>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="Search facility, atoll, services…">
+  <select id="filterType">
+    <option value="">All types</option>
+    <option value="Hospital">Hospital</option>
+    <option value="Health Centre">Health Centre</option>
+    <option value="177 Program">177 Program</option>
+    <option value="Private">Private / Other</option>
+    <option value="Military">Military</option>
+  </select>
+  <select id="filterChain">
+    <option value="">All chains / regions</option>
+    <option value="Majuro">Majuro Atoll</option>
+    <option value="Ratak">Ratak Chain</option>
+    <option value="Ralik">Ralik Chain</option>
+    <option value="Kwajalein">Kwajalein Atoll</option>
+    <option value="177">177 Program</option>
+  </select>
+  <span class="count" id="countLabel"></span>
+</div>
+
+<div class="note">
+  ⚠ Outer-island health centre count varies by source: MOHHS/ASTHO say 59; rmihealth.org says 58; Rural Health Info Hub (Sep 2024) says 56. Ajeltake opened Jan 2024. Coordinates from MOHHS master list are the authoritative GIS source.
+</div>
+
+<div class="table-wrap">
+<table id="facilityTable">
+  <thead>
+    <tr>
+      <th data-col="0">#</th>
+      <th data-col="1">Facility Name</th>
+      <th data-col="2">Type</th>
+      <th data-col="3">Atoll / Island</th>
+      <th data-col="4">Chain / Region</th>
+      <th data-col="5">Beds</th>
+      <th data-col="6">Services / Notes</th>
+    </tr>
+  </thead>
+  <tbody id="tbody"></tbody>
+  <tfoot>
+    <tr>
+      <td colspan="7">Sources: rmihealth.org · HRSA TVIS · ASTHO Island Profile RMI · Rural Health Info Hub · infomarshallislands.com · Springer/PMC · US DoE 177 Program reports</td>
+    </tr>
+  </tfoot>
+</table>
+<div class="no-results" id="noResults" style="display:none">No facilities match your filter.</div>
+</div>
+
+<script>
+const DATA = [
+  // ── HOSPITALS ──────────────────────────────────────────────────────────────
+  {name:"Leroij Atama Zedkeia Medical Center (Majuro Hospital)",type:"Hospital",atoll:"Majuro",chain:"Majuro",beds:101,services:"National referral hospital. Emergency Room · Outpatients · Pharmacy · Laboratory · Radiology · Rehabilitation · Medical Records · Dental clinic. Primary & secondary care; tertiary referral to Honolulu / Philippines."},
+  {name:"Leroij Kitlang Memorial Health Center (Ebeye Hospital)",type:"Hospital",atoll:"Ebeye",chain:"Kwajalein",beds:45,services:"Second hospital. Emergency Room · Outpatients · Pharmacy · Laboratory · Radiology · Rehabilitation · Medical Records · TB isolation ward · Surgical procedures. Tertiary referral to Honolulu / Philippines."},
+  // ── MAJURO ATOLL ──────────────────────────────────────────────────────────
+  {name:"Laura Health Center",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Rural health centre within Majuro Atoll."},
+  {name:"Rongrong Health Center",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Rural health centre within Majuro Atoll."},
+  {name:"Woja Health Center (Majuro)",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Rural health centre within Majuro Atoll."},
+  {name:"Ajeltake Health Center",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Newly opened January 2024."},
+  {name:"Taiwan Health Center",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Dental outreach support."},
+  {name:"Kumit Wellness Center",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Wellness services."},
+  {name:"Ejit Clinic",type:"Health Centre",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Community clinic."},
+  {name:"Majuro Clinic",type:"Private",atoll:"Majuro",chain:"Majuro",beds:"—",services:"Private clinic."},
+  // ── KWAJALEIN ──────────────────────────────────────────────────────────────
+  {name:"Santo Dispensary",type:"Health Centre",atoll:"Kwajalein",chain:"Kwajalein",beds:"—",services:"Outer-island dispensary. Health Assistant."},
+  {name:"Ebadon Dispensary",type:"Health Centre",atoll:"Kwajalein",chain:"Kwajalein",beds:"—",services:"Outer-island dispensary. Health Assistant."},
+  {name:"Gugeegue Dispensary",type:"Health Centre",atoll:"Kwajalein",chain:"Kwajalein",beds:"—",services:"Outer-island dispensary. Health Assistant."},
+  {name:"Kwajalein Hospital (US Military Base)",type:"Military",atoll:"Kwajalein",chain:"Kwajalein",beds:"—",services:"Serves US military personnel only. Operated by USAG-KA contractor."},
+  // ── RATAK CHAIN ──────────────────────────────────────────────────────────
+  {name:"Aerok Health Center (Ratak)",type:"Health Centre",atoll:"Maleolap",chain:"Ratak",beds:"—",services:"Health Assistant. Radio consult with Majuro Hospital."},
+  {name:"Ailuk Health Center",type:"Health Centre",atoll:"Ailuk",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Arno Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Aur Health Center",type:"Health Centre",atoll:"Aur",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Bikarej Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Enejelar Health Center",type:"Health Centre",atoll:"Mili",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Enejit Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Ine Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Jang Health Center",type:"Health Centre",atoll:"Mili",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Jebal Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Kaven Health Center",type:"Health Centre",atoll:"Maleolap",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Kilange Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Likiep Health Center",type:"Health Centre",atoll:"Likiep",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Lukonwor Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Maleolap Health Center",type:"Health Centre",atoll:"Maleolap",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Mejit Health Center",type:"Health Centre",atoll:"Mejit",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Milli Health Center",type:"Health Centre",atoll:"Mili",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Nallu Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Ollet Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Tarawa Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Tinak Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Tobal Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Tokewa Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Tutu Health Center",type:"Health Centre",atoll:"Arno",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Ulien Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Wodmej Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  {name:"Wotje Health Center",type:"Health Centre",atoll:"Wotje",chain:"Ratak",beds:"—",services:"Health Assistant."},
+  // ── RALIK CHAIN ──────────────────────────────────────────────────────────
+  {name:"Aerok Health Center (Ralik / Ailinglaplap)",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Bwoj Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Ebon Health Center",type:"Health Centre",atoll:"Ebon",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Imiej Health Center",type:"Health Centre",atoll:"Jaluit",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Imiroj Health Center",type:"Health Centre",atoll:"Jaluit",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Jabnoden Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Jabot Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Jabwor Health Center",type:"Health Centre",atoll:"Jaluit",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Jaluit Health Center",type:"Health Centre",atoll:"Jaluit",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Lae Health Center",type:"Health Centre",atoll:"Lae",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Lib Health Center",type:"Health Centre",atoll:"Lib",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Loen Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Mae Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Majkin Health Center",type:"Health Centre",atoll:"Jaluit",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Mejrirok Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Namdrik Health Center",type:"Health Centre",atoll:"Namdrik",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Namu Health Center",type:"Health Centre",atoll:"Namu",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Narmij Health Center",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Toka Health Center",type:"Health Centre",atoll:"Jaluit",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Ujae Health Center",type:"Health Centre",atoll:"Ujae",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Woja Health Center (Ailinglaplap)",type:"Health Centre",atoll:"Ailinglaplap",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  {name:"Wotho Health Center",type:"Health Centre",atoll:"Wotho",chain:"Ralik",beds:"—",services:"Health Assistant."},
+  // ── 177 PROGRAM ──────────────────────────────────────────────────────────
+  {name:"Kili Health Center",type:"177 Program",atoll:"Kili",chain:"177",beds:"—",services:"Section 177 / Four Atoll Healthcare Program. 1 doctor + 1 Health Assistant. Nuclear-affected community."},
+  {name:"Enewetak Health Center",type:"177 Program",atoll:"Enewetak",chain:"177",beds:"—",services:"Section 177 / Four Atoll Healthcare Program. 1 doctor + 1 Health Assistant."},
+  {name:"Utrik Health Center",type:"177 Program",atoll:"Utrik",chain:"177",beds:"—",services:"Section 177 / Four Atoll Healthcare Program. 1 doctor + 1 Health Assistant."},
+  {name:"Mejatto Health Center",type:"177 Program",atoll:"Mejatto",chain:"177",beds:"—",services:"Section 177 / Four Atoll Healthcare Program. 1 doctor + 1 Health Assistant."},
+  {name:"Department of Energy (DoE) Clinic",type:"177 Program",atoll:"Majuro",chain:"177",beds:"—",services:"Operated under US DoE / 177 Program for Marshall Islanders affected by nuclear testing."},
+];
+
+const badgeClass = {
+  "Hospital":      "badge-hospital",
+  "Health Centre": "badge-hc",
+  "177 Program":   "badge-177",
+  "Private":       "badge-private",
+  "Military":      "badge-military",
+};
+
+let sortCol = 0, sortAsc = true;
+
+function render() {
+  const q  = document.getElementById('search').value.toLowerCase();
+  const ft = document.getElementById('filterType').value;
+  const fc = document.getElementById('filterChain').value;
+
+  let rows = DATA.filter(d => {
+    const text = [d.name, d.type, d.atoll, d.chain, String(d.beds), d.services].join(' ').toLowerCase();
+    if (q && !text.includes(q)) return false;
+    if (ft === 'Private' && d.type !== 'Private') return false;
+    if (ft && ft !== 'Private' && !d.type.includes(ft)) return false;
+    if (fc && !d.chain.includes(fc) && !d.atoll.includes(fc)) return false;
+    return true;
+  });
+
+  const cols = ['_idx','name','type','atoll','chain','beds','services'];
+  rows = rows.map((d,i) => ({...d, _idx: DATA.indexOf(d)+1}));
+  rows.sort((a,b) => {
+    const key = cols[sortCol];
+    const va = key === '_idx' ? a._idx : String(a[key]??'');
+    const vb = key === '_idx' ? b._idx : String(b[key]??'');
+    return sortAsc ? (va>vb?1:-1) : (va<vb?1:-1);
+  });
+
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  rows.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="color:var(--muted);font-size:0.78rem;white-space:nowrap">${d._idx}</td>
+      <td style="font-weight:600;min-width:200px">${d.name}</td>
+      <td><span class="badge ${badgeClass[d.type]||'badge-other'}">${d.type}</span></td>
+      <td style="white-space:nowrap">${d.atoll}</td>
+      <td style="white-space:nowrap">${d.chain}</td>
+      <td style="text-align:center;white-space:nowrap">${d.beds}</td>
+      <td class="services-list" style="min-width:260px">${d.services}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('noResults').style.display = rows.length ? 'none' : 'block';
+  document.getElementById('facilityTable').style.display = rows.length ? '' : 'none';
+  document.getElementById('countLabel').textContent = `${rows.length} of ${DATA.length} facilities`;
+}
+
+document.querySelectorAll('thead th').forEach((th, i) => {
+  th.addEventListener('click', () => {
+    if (sortCol === i) sortAsc = !sortAsc; else { sortCol = i; sortAsc = true; }
+    document.querySelectorAll('thead th').forEach(t => t.classList.remove('sorted-asc','sorted-desc'));
+    th.classList.add(sortAsc ? 'sorted-asc' : 'sorted-desc');
+    render();
+  });
+});
+
+document.getElementById('search').addEventListener('input', render);
+document.getElementById('filterType').addEventListener('change', render);
+document.getElementById('filterChain').addEventListener('change', render);
+
+// PWA: service worker + offline banner
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js');
+}
+window.addEventListener('online',  () => { document.getElementById('offline-banner').style.display='none'; });
+window.addEventListener('offline', () => { document.getElementById('offline-banner').style.display='block'; });
+if (!navigator.onLine) document.getElementById('offline-banner').style.display='block';
+
+render();
+</script>
+</body>
+</html>
